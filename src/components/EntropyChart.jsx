@@ -76,7 +76,7 @@ export default function EntropyChart({ entropy }) {
                   y1={y}
                   x2={width - padRight}
                   y2={y}
-                  stroke={isThreshold ? 'rgba(245, 185, 66, 0.45)' : 'rgba(238, 242, 244, 0.08)'}
+                  stroke={isThreshold ? 'rgba(245, 184, 46, 0.5)' : 'rgba(168, 182, 212, 0.1)'}
                   strokeDasharray={isThreshold ? '4 4' : undefined}
                   strokeWidth={1}
                 />
@@ -84,7 +84,7 @@ export default function EntropyChart({ entropy }) {
                   x={padLeft - 8}
                   y={y + 4}
                   textAnchor="end"
-                  fill={isThreshold ? '#f5b942' : '#708191'}
+                  fill={isThreshold ? '#f5b82e' : '#7384a8'}
                   fontSize="10.5"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -99,10 +99,10 @@ export default function EntropyChart({ entropy }) {
             x={width - padRight}
             y={yFor(7) - 5}
             textAnchor="end"
-            fill="#f5b942"
+            fill="#f5b82e"
             fontSize="9.5"
             fontFamily="JetBrains Mono, monospace"
-            opacity="0.9"
+            opacity="0.92"
           >
             7.0 packed / compressed threshold
           </text>
@@ -121,13 +121,13 @@ export default function EntropyChart({ entropy }) {
                 y={y}
                 width={barW}
                 height={barH}
-                rx={1.5}
+                rx={2}
                 fill={
                   isHigh
-                    ? isActive ? '#fcd074' : '#f5b942'
-                    : isActive ? '#5df2b8' : '#2ee59d'
+                    ? isActive ? '#ffd666' : '#f5b82e'
+                    : isActive ? '#6ea6ff' : '#3174ff'
                 }
-                opacity={hovered && !isActive ? 0.45 : isHigh ? 0.92 : 0.78}
+                opacity={hovered && !isActive ? 0.42 : isHigh ? 0.94 : 0.85}
                 style={{ cursor: 'crosshair', transition: 'opacity 120ms ease' }}
                 onMouseEnter={() => setHovered({ ...bin, xPct: ((x + barW / 2) / width) * 100 })}
               />
@@ -138,7 +138,7 @@ export default function EntropyChart({ entropy }) {
           <text
             x={padLeft}
             y={height - 8}
-            fill="#708191"
+            fill="#7384a8"
             fontSize="10.5"
             fontFamily="JetBrains Mono, monospace"
           >
@@ -148,7 +148,7 @@ export default function EntropyChart({ entropy }) {
             x={width - padRight}
             y={height - 8}
             textAnchor="end"
-            fill="#708191"
+            fill="#7384a8"
             fontSize="10.5"
             fontFamily="JetBrains Mono, monospace"
           >
@@ -164,7 +164,7 @@ export default function EntropyChart({ entropy }) {
               top: '12px',
             }}
           >
-            <div style={{ color: hovered.entropy >= 7.0 ? 'var(--amber)' : 'var(--accent)', fontWeight: 600 }}>
+            <div style={{ color: hovered.entropy >= 7.0 ? 'var(--amber)' : '#7cb0ff', fontWeight: 600 }}>
               {hovered.entropy.toFixed(3)} bits/byte
             </div>
             <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>

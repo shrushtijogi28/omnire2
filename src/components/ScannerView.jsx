@@ -1,6 +1,5 @@
 import { useState, useRef } from 'react';
 import {
-  UploadCloud,
   FileCode2,
   Copy,
   Check,
@@ -11,7 +10,14 @@ import {
   AlertTriangle,
   Info,
   ShieldQuestion,
-  ServerOff,
+  ShieldCheck,
+  FileArchive,
+  Network,
+  Terminal,
+  ArrowRight,
+  Lock,
+  Cpu,
+  Sparkles,
 } from 'lucide-react';
 import { formatBytes } from '../engine/fileAnalyzer';
 import { BACKEND_ENGINES } from '../engine/apiConfig';
@@ -19,8 +25,18 @@ import { exportReportJSON, exportReportText } from '../engine/reportExport';
 import EntropyChart from './EntropyChart';
 import HexInspector from './HexInspector';
 import StringsViewer from './StringsViewer';
+import HeroPipelineArt from './HeroPipelineArt';
+import MalwareAnalysisTab, { VerdictBanner } from './MalwareAnalysisTab';
+
+const FORMAT_TILES = [
+  { label: 'PE / EXE', sub: 'MZ · DLL · COFF', icon: FileCode2, aria: 'Scan a Windows PE or EXE file' },
+  { label: 'ELF', sub: 'ELF32 · ELF64', icon: Terminal, aria: 'Scan a Linux ELF binary' },
+  { label: 'APK / ZIP', sub: 'JAR · DOCX · 7z', icon: FileArchive, aria: 'Scan an APK, ZIP, or Office archive' },
+  { label: 'PCAP', sub: 'libpcap · PCAPNG', icon: Network, aria: 'Scan a PCAP or PCAPNG capture' },
+];
 
 const REPORT_TABS = [
+  { id: 'malware', label: 'Malware & YARA' },
   { id: 'overview', label: 'Summary & Engines' },
   { id: 'entropy', label: 'Entropy Profile' },
   { id: 'structure', label: 'Binary Structure' },
@@ -31,6 +47,9 @@ const REPORT_TABS = [
 export default function ScannerView({
   report,
   scanning,
+  backendScanning,
+  backendError,
+  backendHealth,
   progress,
   error,
   onFileSelected,
@@ -38,7 +57,7 @@ export default function ScannerView({
   onNavigate,
 }) {
   const [dragging, setDragging] = useState(false);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState('malware');
   const [copiedKey, setCopiedKey] = useState(null);
   const inputRef = useRef(null);
 
@@ -57,7 +76,7 @@ export default function ScannerView({
     setDragging(false);
     const file = e.dataTransfer?.files?.[0];
     if (file) {
-      setActiveTab('overview');
+      setActiveTab('malware');
       onFileSelected(file);
     }
   };
@@ -65,7 +84,7 @@ export default function ScannerView({
   const handleInputChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
-      setActiveTab('overview');
+      setActiveTab('malware');
       onFileSelected(file);
     }
     e.target.value = '';
@@ -83,16 +102,6 @@ export default function ScannerView({
 
   return (
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <div className="section-header-row">
-        <div className="section-header">
-          <div className="section-kicker">01 · Malware &amp; Security Triage</div>
-          <h1 className="section-title">File &amp; Software Scanner</h1>
-          <p className="section-subtitle">
-            Upload any binary, executable, script, archive, firmware image, or capture. OmniRE runs an automated local first-pass inspection in your browser — hashing, magic bytes, binary headers, entropy distribution, and extracted strings — with zero files leaving your device until a backend engine is connected.
-          </p>
-        </div>
-      </div>
-
       <input
         ref={inputRef}
         id="scanner-file-input"
@@ -112,52 +121,120 @@ export default function ScannerView({
         </div>
       )}
 
-      {/* Upload Dropzone */}
+      {/* Hero Landing Stage (when no report is open) */}
       {!report && !scanning && (
         <>
-          <div
-            id="scanner-dropzone"
-            className={`dropzone ${dragging ? 'dragging' : ''}`}
+          <section
+            className="hero-stage"
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            onClick={() => inputRef.current?.click()}
+            aria-label="OmniRE File Scanner"
           >
-            <div className="dropzone-icon">
-              <UploadCloud size={24} strokeWidth={1.8} />
-            </div>
-            <div>
-              <div className="dropzone-title">
-                {dragging ? 'Release to inspect this file' : 'Drop any file or software package to scan'}
-              </div>
-              <p className="dropzone-desc" style={{ marginTop: 6 }}>
-                Runs real client-side static triage immediately on upload. No sample files, mock threats, or pre-filled data are included.
+            <div className="hero-copy">
+              <h1 className="hero-headline">
+                Reverse Engineer
+                <br />
+                <span className="headline-accent">Anything.</span>
+                <br />
+                Automatically.
+              </h1>
+
+              <p className="hero-subtitle">
+                Automate the first pass. You keep the judgment. Upload any binary, executable, archive, script, or capture — hashes, magic bytes, headers, entropy, strings, and hex run locally in your browser with zero fake data.
               </p>
+
+              <div className="hero-action-bar">
+                <button
+                  type="button"
+                  id="scanner-dropzone"
+                  className={`hero-input-pill ${dragging ? 'dragging' : ''}`}
+                  onClick={() => inputRef.current?.click()}
+                >
+                  <span className="hero-input-badge">
+                    <Sparkles size={11} />
+                    LOCAL
+                  </span>
+                  <span className="hero-input-text">
+                    {dragging
+                      ? 'Release to inspect this file…'
+                      : 'Drop any file or choose from device…'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  id="scanner-browse-btn"
+                  className="hero-scan-btn"
+                  onClick={() => inputRef.current?.click()}
+                >
+                  <span>Scan a file</span>
+                  <span className="arrow-circle" aria-hidden="true">
+                    <ArrowRight size={13} strokeWidth={2.5} />
+                  </span>
+                </button>
+              </div>
+
+              <div className="hero-meta-notes">
+                <span className="hero-meta-item">
+                  <Lock size={13} style={{ color: '#6ca4ff' }} />
+                  Files stay on your device
+                </span>
+                <span className="hero-meta-item">
+                  <Cpu size={13} style={{ color: '#f5b82e' }} />
+                  SHA-256 · SHA-1 · CRC-32 · Entropy
+                </span>
+              </div>
             </div>
-            <button
-              type="button"
-              id="scanner-browse-btn"
-              className="btn btn-primary"
-              onClick={(e) => {
-                e.stopPropagation();
-                inputRef.current?.click();
-              }}
-            >
-              Select file from device
-            </button>
-            <div className="dropzone-formats">
-              {['PE / EXE / DLL', 'ELF', 'Mach-O', 'APK / JAR / ZIP', 'Scripts', 'PDF / Office', 'Firmware', 'PCAP / PCAPNG'].map((f) => (
-                <span className="format-chip" key={f}>{f}</span>
-              ))}
+
+            <HeroPipelineArt />
+          </section>
+
+          {/* Elevated Charcoal Dock Panel */}
+          <section className="dock-panel" aria-label="Supported formats and local triage">
+            <div className="dock-quote-block">
+              <div className="dock-quote">Zero fake data.</div>
+              <div className="dock-attribution">
+                <div className="dock-avatar" aria-hidden="true">
+                  <ShieldCheck size={17} strokeWidth={2.2} />
+                </div>
+                <div>
+                  <div className="dock-attr-title">Real Byte Analysis</div>
+                  <div className="dock-attr-sub">
+                    {backendHealth?.online
+                      ? 'Local YARA · Heuristics · Web Crypto'
+                      : 'Client-side static pass active'}
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
+
+            <div className="dock-tiles-grid">
+              {FORMAT_TILES.map((tile) => {
+                const TileIcon = tile.icon;
+                return (
+                  <button
+                    key={tile.label}
+                    type="button"
+                    className="dock-tile"
+                    onClick={() => inputRef.current?.click()}
+                    aria-label={tile.aria}
+                  >
+                    <TileIcon size={17} className="dock-tile-icon" strokeWidth={1.85} />
+                    <span className="dock-tile-label">{tile.label}</span>
+                    <span className="dock-tile-sub">{tile.sub}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
           <div className="notice notice-amber">
             <ShieldQuestion size={18} className="notice-icon" />
             <div>
               <div className="notice-title">Frontend phase: Client-side static pass active</div>
               <div>
-                Your uploaded file is inspected locally in JavaScript using Web Crypto and byte parsing. Full malware verdicts (multi-engine AV signatures, YARA rules, dynamic sandbox emulation, and AI triage) will activate once the backend scanning API is connected.
+                Your uploaded file is inspected locally in JavaScript using Web Crypto and byte parsing. Full malware verdicts (multi-engine AV signatures, YARA rules, dynamic sandbox emulation, and AI triage) activate once the backend scanning API is connected.
               </div>
             </div>
           </div>
@@ -166,17 +243,17 @@ export default function ScannerView({
 
       {/* Active scanning progress */}
       {scanning && (
-        <div className="surface surface-padded" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div className="surface surface-padded" style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
             <div>
-              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '16px' }}>
+              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '17px' }}>
                 Running first-pass static triage…
               </div>
               <div style={{ color: 'var(--text-secondary)', fontSize: '13px', marginTop: 2 }}>
                 {progress.stage}
               </div>
             </div>
-            <span className="mono" style={{ color: 'var(--accent)', fontSize: '13px', fontWeight: 600 }}>
+            <span className="mono" style={{ color: '#7cb0ff', fontSize: '13px', fontWeight: 600 }}>
               {progress.percent}%
             </span>
           </div>
@@ -189,6 +266,10 @@ export default function ScannerView({
       {/* Real Analysis Results */}
       {report && !scanning && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }} className="fade-in">
+          <div className="section-header">
+            <div className="section-kicker">01 · Malware &amp; Security Triage</div>
+            <h1 className="section-title">File &amp; Software Scanner</h1>
+          </div>
           {/* File Identity & Actions */}
           <div className="surface surface-padded" style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
             <div className="file-summary-head">
@@ -248,18 +329,12 @@ export default function ScannerView({
               </div>
             </div>
 
-            {/* Honest Verdict Separation Banner */}
-            <div className="notice notice-amber">
-              <ServerOff size={18} className="notice-icon" />
-              <div>
-                <div className="notice-title">
-                  Malware verdict: Pending backend engine connection
-                </div>
-                <div>
-                  Client-side static inspection completed on the real file bytes below. No clean/malicious verdict is displayed because signature scanners, YARA rules, and sandbox emulation are not yet connected to this frontend.
-                </div>
-              </div>
-            </div>
+            {/* Real Malware Verdict & Risk Score Banner */}
+            <VerdictBanner
+              backendAnalysis={report.backendAnalysis}
+              backendScanning={backendScanning}
+              backendError={backendError}
+            />
           </div>
 
           {/* Real Computed Metrics */}
@@ -342,6 +417,11 @@ export default function ScannerView({
             <div className="tabs-bar" style={{ padding: '0 16px' }} role="tablist" aria-label="Scan report sections">
               {REPORT_TABS.map((tab) => {
                 let count = null;
+                if (tab.id === 'malware' && report.backendAnalysis) {
+                  count =
+                    (report.backendAnalysis.yara?.match_count || 0) +
+                    (report.backendAnalysis.heuristics?.finding_count || 0);
+                }
                 if (tab.id === 'overview') count = report.observations.length;
                 if (tab.id === 'strings') count = report.stringStats.total;
                 if (tab.id === 'structure' && report.headerInfo?.sections) count = report.headerInfo.totalSections;
@@ -368,6 +448,14 @@ export default function ScannerView({
               role="tabpanel"
               aria-labelledby={`report-tab-${activeTab}`}
             >
+              {activeTab === 'malware' && (
+                <MalwareAnalysisTab
+                  backendAnalysis={report.backendAnalysis}
+                  backendScanning={backendScanning}
+                  backendError={backendError}
+                />
+              )}
+
               {activeTab === 'overview' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                   <div className="split-grid">
@@ -450,7 +538,11 @@ export default function ScannerView({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                       <h2 style={{ fontSize: '15px' }}>Deep Scanning Engines</h2>
-                      <span className="tag tag-amber">API Not Connected</span>
+                      {backendHealth?.online ? (
+                        <span className="tag tag-emerald">Offline Backend Connected</span>
+                      ) : (
+                        <span className="tag tag-amber">Backend Offline</span>
+                      )}
                     </div>
                     <div className="surface-elevated table-wrap">
                       <table className="data-table">
@@ -458,28 +550,38 @@ export default function ScannerView({
                           <tr>
                             <th>Engine</th>
                             <th>Layer</th>
-                            <th>Planned Endpoint</th>
+                            <th>Endpoint</th>
                             <th>Status</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {BACKEND_ENGINES.map((engine) => (
-                            <tr key={engine.id}>
-                              <td>
-                                <strong>{engine.name}</strong>
-                                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: 2 }}>
-                                  {engine.description}
-                                </div>
-                              </td>
-                              <td>{engine.category}</td>
-                              <td className="mono" style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                                {engine.endpoint}
-                              </td>
-                              <td>
-                                <span className="tag">Awaiting backend</span>
-                              </td>
-                            </tr>
-                          ))}
+                          {BACKEND_ENGINES.map((engine) => {
+                            const liveInfo = backendHealth?.engines?.[engine.id];
+                            const isActive = Boolean(liveInfo?.active);
+                            return (
+                              <tr key={engine.id}>
+                                <td>
+                                  <strong>{engine.name}</strong>
+                                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: 2 }}>
+                                    {engine.description}
+                                  </div>
+                                </td>
+                                <td>{engine.category}</td>
+                                <td className="mono" style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                                  {engine.endpoint}
+                                </td>
+                                <td>
+                                  {isActive ? (
+                                    <span className="tag tag-emerald">
+                                      Active{engine.id === 'yara' && liveInfo.rule_file_count ? ` (${liveInfo.rule_file_count} files)` : ''}
+                                    </span>
+                                  ) : (
+                                    <span className="tag">Awaiting backend</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

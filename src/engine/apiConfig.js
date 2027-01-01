@@ -1,5 +1,5 @@
-// Backend integration contract for OmniRE.
-// Set VITE_API_BASE_URL in .env once the backend analysis server is ready.
+// Backend integration contract & live client for OmniRE.
+// Set VITE_API_BASE_URL in .env to connect the FastAPI analysis backend.
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 
@@ -7,18 +7,25 @@ export const isBackendConfigured = () => API_BASE_URL.length > 0;
 
 export const BACKEND_ENGINES = [
   {
-    id: 'av-signatures',
-    name: 'Signature & Malware Engine',
-    category: 'Detection',
-    endpoint: '/api/v1/scan/signatures',
-    description: 'Multi-engine malware signature lookup and hash reputation check.',
-  },
-  {
     id: 'yara',
     name: 'YARA Rule Scanner',
     category: 'Detection',
     endpoint: '/api/v1/scan/yara',
-    description: 'Pattern-based rule matching for known packers, droppers, and artifacts.',
+    description: 'Local pattern-based YARA rule matching for packers, droppers, webshells, and signatures.',
+  },
+  {
+    id: 'heuristics',
+    name: 'PE / ELF & File Heuristics',
+    category: 'Static',
+    endpoint: '/api/v1/scan/signatures',
+    description: 'Offline deep header, import capability, RWX section, mismatch, and script heuristics.',
+  },
+  {
+    id: 'av_signatures',
+    name: 'AV Signature & Hash Reputation',
+    category: 'Detection',
+    endpoint: '/api/v1/scan/signatures',
+    description: 'Optional ClamAV / VirusTotal / MalwareBazaar lookup (not enabled in Option A).',
   },
   {
     id: 'sandbox',
@@ -42,7 +49,7 @@ export const BACKEND_ENGINES = [
     description: 'Automated field boundary and message structure inference from captures.',
   },
   {
-    id: 'ai-triage',
+    id: 'ai_triage',
     name: 'AI-Assisted Triage',
     category: 'Synthesis',
     endpoint: '/api/v1/ai/summarize',
@@ -50,17 +57,84 @@ export const BACKEND_ENGINES = [
   },
 ];
 
-export function getEngineStatus() {
+export function getEngineStatus(health = null) {
+  if (health?.online) {
+    const ruleCount = health.engines?.yara?.rule_file_count ?? 0;
+    return {
+      connected: true,
+      label: `API Connected · ${ruleCount} YARA rule file(s)`,
+      state: 'connected',
+    };
+  }
   if (!isBackendConfigured()) {
     return {
       connected: false,
-      label: 'Frontend only · Backend not connected',
+      label: 'Frontend only · Backend not configured',
       state: 'not_configured',
     };
   }
   return {
     connected: false,
-    label: `Configured (${API_BASE_URL}) · Standby`,
-    state: 'configured_unverified',
+    label: `Configured (${API_BASE_URL}) · Offline`,
+    state: 'configured_offline',
   };
+}
+
+export async function checkBackendHealth(timeoutMs = 3500) {
+  if (!isBackendConfigured()) {
+    return { online: false, reason: 'not_configured' };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/health`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { online: false, reason: `HTTP ${res.status}` };
+    }
+    const data = await res.json();
+    return { online: true, ...data };
+  } catch (err) {
+    return {
+      online: false,
+      reason: err instanceof Error ? err.message : 'Unreachable',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function runBackendMalwareAnalysis(file, timeoutMs = 45000) {
+  if (!isBackendConfigured()) {
+    throw new Error('Backend API URL is not configured.');
+  }
+
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/scan/analyze`, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let detail = `Backend returned HTTP ${res.status}`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = body.detail;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new Error(detail);
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }

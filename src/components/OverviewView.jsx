@@ -91,16 +91,25 @@ export default function OverviewView() {
   return (
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
       {/* Hero */}
-      <div className="surface surface-padded" style={{ padding: '28px' }}>
-        <div className="section-kicker" style={{ marginBottom: 8 }}>Hackathon Pitch · Team OmniRE</div>
-        <h1 style={{ fontSize: 'clamp(32px, 4vw, 44px)', fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.08 }}>
+      <div
+        className="dock-panel"
+        style={{
+          gridTemplateColumns: '1fr',
+          padding: '32px 34px',
+          gap: '10px',
+          background:
+            'radial-gradient(ellipse 65% 110% at 88% 20%, rgba(49, 116, 255, 0.28), transparent 60%), linear-gradient(180deg, #1b1e26 0%, #14171d 100%)',
+        }}
+      >
+        <div className="section-kicker" style={{ marginBottom: 2 }}>Hackathon Pitch · Team OmniRE</div>
+        <h1 style={{ fontSize: 'clamp(36px, 4.4vw, 52px)', fontWeight: 800, letterSpacing: '-0.035em', lineHeight: 1.05 }}>
           <span>Omni</span>
-          <span style={{ color: 'var(--accent)' }}>RE</span>
+          <span style={{ color: '#5c97ff' }}>RE</span>
         </h1>
-        <p style={{ fontFamily: 'var(--font-display)', fontSize: '19px', fontWeight: 500, color: 'var(--text-primary)', marginTop: 10 }}>
+        <p style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 600, color: 'var(--text-primary)', marginTop: 4 }}>
           Reverse engineer anything, automatically.
         </p>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '14.5px', marginTop: 4 }}>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '14.5px' }}>
           Automate the first pass. You keep the judgment.
         </p>
       </div>
