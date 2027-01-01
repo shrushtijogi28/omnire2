@@ -233,13 +233,38 @@ def _analyze_pe(data: bytes, findings: list[dict[str, Any]]) -> dict[str, Any] |
         return None
 
     try:
+        image_base = int(pe.OPTIONAL_HEADER.ImageBase)
+        ep_rva = int(pe.OPTIONAL_HEADER.AddressOfEntryPoint or 0)
+        entry_va = image_base + ep_rva if ep_rva else 0
+
+        # Real PE security mitigations from DllCharacteristics
+        dll_char = int(getattr(pe.OPTIONAL_HEADER, "DllCharacteristics", 0) or 0)
+        mitigations = {
+            "ASLR": bool(dll_char & 0x0040),
+            "DEP_NX": bool(dll_char & 0x0100),
+            "CFG": bool(dll_char & 0x4000),
+            "HighEntropyVA": bool(dll_char & 0x0020),
+            "NoSEH": bool(dll_char & 0x0400),
+        }
+
+        subsystem_id = int(getattr(pe.OPTIONAL_HEADER, "Subsystem", 0) or 0)
+        subsystem_map = {
+            0: "Unknown", 1: "Native", 2: "Windows GUI", 3: "Windows Console (CUI)",
+            9: "Windows CE", 10: "EFI App", 16: "Windows Boot App",
+        }
+
         result: dict[str, Any] = {
             "kind": "PE",
             "imphash": None,
             "compiled_at": None,
-            "subsystem": None,
+            "image_base": f"0x{image_base:X}",
+            "entry_point_va": f"0x{entry_va:X}" if entry_va else None,
+            "subsystem": subsystem_map.get(subsystem_id, f"Subsystem {subsystem_id}"),
+            "mitigations": mitigations,
             "section_count": len(pe.sections),
             "imports_count": 0,
+            "imported_dlls": [],
+            "exports": [],
             "suspicious_imports": [],
             "rwx_sections": [],
             "high_entropy_sections": [],
@@ -339,17 +364,38 @@ def _analyze_pe(data: bytes, findings: list[dict[str, Any]]) -> dict[str, Any] |
                         points=12,
                     )
 
-        # Imports analysis
+        # Imports analysis (with DLL breakdown)
         imported_apis: set[str] = set()
+        imported_dlls: list[dict[str, Any]] = []
         if hasattr(pe, "DIRECTORY_ENTRY_IMPORT"):
             for entry in pe.DIRECTORY_ENTRY_IMPORT:
+                dll_name = entry.dll.decode("utf-8", errors="ignore") if entry.dll else "unknown.dll"
+                dll_funcs: list[str] = []
                 for imp in entry.imports:
                     if imp.name:
                         try:
-                            imported_apis.add(imp.name.decode("utf-8", errors="ignore"))
+                            fn = imp.name.decode("utf-8", errors="ignore")
+                            imported_apis.add(fn)
+                            dll_funcs.append(fn)
                         except Exception:
                             pass
+                if len(imported_dlls) < 16:
+                    imported_dlls.append({
+                        "dll": dll_name,
+                        "count": len(dll_funcs),
+                        "sample": dll_funcs[:8],
+                    })
         result["imports_count"] = len(imported_apis)
+        result["imported_dlls"] = imported_dlls
+
+        # Exports analysis
+        exports: list[dict[str, Any]] = []
+        if hasattr(pe, "DIRECTORY_ENTRY_EXPORT"):
+            for exp in pe.DIRECTORY_ENTRY_EXPORT.symbols[:32]:
+                name = exp.name.decode("utf-8", errors="ignore") if exp.name else f"ord_{exp.ordinal}"
+                va = image_base + int(exp.address) if exp.address else 0
+                exports.append({"name": name, "address": f"0x{va:X}" if va else "—"})
+        result["exports"] = exports
 
         matched_groups: list[dict[str, Any]] = []
         for group_name, spec in SUSPICIOUS_API_GROUPS.items():
@@ -428,6 +474,12 @@ def _analyze_elf(data: bytes, findings: list[dict[str, Any]]) -> dict[str, Any] 
     rwx_segments: list[str] = []
     interpreter: str | None = None
     needed_libs: list[str] = []
+    rpath_entries: list[str] = []
+    has_gnu_stack = False
+    nx_enabled = True
+    has_relro = False
+    has_bind_now = False
+    has_pie_flag = False
 
     for seg in elf.iter_segments():
         stype = seg.header.p_type
@@ -435,6 +487,11 @@ def _analyze_elf(data: bytes, findings: list[dict[str, Any]]) -> dict[str, Any] 
         # PF_W = 2, PF_X = 1
         if stype == "PT_LOAD" and (flags & 0x2) and (flags & 0x1):
             rwx_segments.append(f"PT_LOAD@0x{seg.header.p_vaddr:X}")
+        if stype == "PT_GNU_STACK":
+            has_gnu_stack = True
+            nx_enabled = not bool(flags & 0x1)
+        if stype == "PT_GNU_RELRO":
+            has_relro = True
         if stype == "PT_INTERP":
             try:
                 interpreter = seg.get_interp_name()
@@ -443,10 +500,30 @@ def _analyze_elf(data: bytes, findings: list[dict[str, Any]]) -> dict[str, Any] 
         if stype == "PT_DYNAMIC":
             try:
                 for tag in seg.iter_tags():
-                    if tag.entry.d_tag == "DT_NEEDED":
+                    tname = tag.entry.d_tag
+                    if tname == "DT_NEEDED":
                         needed_libs.append(tag.needed)
+                    elif tname in {"DT_RPATH", "DT_RUNPATH"}:
+                        rpath_entries.append(getattr(tag, "rpath", getattr(tag, "runpath", "")))
+                    elif tname == "DT_BIND_NOW":
+                        has_bind_now = True
+                    elif tname == "DT_FLAGS" and (int(tag.entry.d_val) & 0x8):  # DF_BIND_NOW
+                        has_bind_now = True
+                    elif tname == "DT_FLAGS_1" and (int(tag.entry.d_val) & 0x08000000):  # DF_1_PIE
+                        has_pie_flag = True
             except Exception:
                 pass
+
+    if has_gnu_stack and not nx_enabled:
+        _add_finding(
+            findings,
+            code="ELF_EXEC_STACK",
+            title="Executable stack enabled (NX disabled)",
+            detail="PT_GNU_STACK carries the PF_X flag, allowing code execution directly on the stack.",
+            severity="medium",
+            category="ELF Mitigations",
+            points=14,
+        )
 
     if rwx_segments:
         _add_finding(
@@ -459,10 +536,25 @@ def _analyze_elf(data: bytes, findings: list[dict[str, Any]]) -> dict[str, Any] 
             points=18,
         )
 
-    has_symtab = any(isinstance(sec, SymbolTableSection) and sec.name == ".symtab" for sec in elf.iter_sections())
+    has_symtab = False
+    func_symbols = 0
+    has_canary = False
+    for sec in elf.iter_sections():
+        if isinstance(sec, SymbolTableSection):
+            if sec.name == ".symtab":
+                has_symtab = True
+            for sym in sec.iter_symbols():
+                if sym.name in {"__stack_chk_fail", "__stack_chk_guard"}:
+                    has_canary = True
+                if sec.name == ".symtab" and sym.entry.st_info.type == "STT_FUNC" and sym.entry.st_value:
+                    func_symbols += 1
+
+    e_type = elf.header.e_type
+    is_pie = (e_type == "ET_DYN") and (has_pie_flag or interpreter is not None)
+    relro_label = "Full" if (has_relro and has_bind_now) else ("Partial" if has_relro else "None")
+
     high_ent_sections: list[dict[str, Any]] = []
     for sec in elf.iter_sections():
-        # SHF_WRITE = 1, SHF_EXECINSTR = 4
         if sec.data_size >= 512:
             ent = shannon_entropy(sec.data())
             if ent >= 7.3:
@@ -480,13 +572,24 @@ def _analyze_elf(data: bytes, findings: list[dict[str, Any]]) -> dict[str, Any] 
             points=10,
         )
 
+    entry = int(elf.header.e_entry or 0)
     return {
         "kind": "ELF",
         "arch": elf.get_machine_arch(),
         "bits": elf.elfclass,
+        "type": e_type,
+        "entry_point": f"0x{entry:X}" if entry else None,
         "stripped": not has_symtab,
+        "func_symbols_count": func_symbols,
         "interpreter": interpreter,
+        "rpath": [r for r in rpath_entries if r],
         "needed_libs": needed_libs[:20],
+        "mitigations": {
+            "NX": nx_enabled,
+            "PIE": is_pie,
+            "RELRO": relro_label,
+            "Canary": has_canary,
+        },
         "rwx_segments": rwx_segments,
         "high_entropy_sections": high_ent_sections,
     }

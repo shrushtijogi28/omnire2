@@ -30,6 +30,7 @@ export default function App() {
   const [backendHealth, setBackendHealth] = useState(null);
   const [progress, setProgress] = useState({ stage: '', percent: 0 });
   const [error, setError] = useState('');
+  const [autoDisasmNonce, setAutoDisasmNonce] = useState(0);
 
   // Strictly real localStorage scan history (empty until user uploads real files)
   const [history, setHistory] = useState(() => loadScanHistory());
@@ -106,6 +107,12 @@ export default function App() {
     setBackendError('');
   }, [report]);
 
+  const handleOpenInDisasm = useCallback(() => {
+    setAutoDisasmNonce((n) => n + 1);
+    setActiveView('disasm');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const handleOpenHistoryEntry = useCallback((entry) => {
     setReport(entry);
     setError('');
@@ -173,11 +180,17 @@ export default function App() {
             onFileSelected={handleFileSelected}
             onClearReport={handleClearReport}
             onNavigate={handleSelectView}
+            onOpenInDisasm={handleOpenInDisasm}
           />
         )}
 
         {activeView === 'disasm' && (
-          <DisasmView report={report} onNavigate={handleSelectView} />
+          <DisasmView
+            report={report}
+            backendHealth={backendHealth}
+            autoDisasmNonce={autoDisasmNonce}
+            onNavigate={handleSelectView}
+          />
         )}
 
         {activeView === 'protocol' && (

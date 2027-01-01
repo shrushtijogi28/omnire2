@@ -1,13 +1,15 @@
-# OmniRE Malware Analyzer Backend (Option A — Offline)
+# OmniRE Analysis Backend (Offline)
 
 Runs locally with **no API keys** and **no external uploads**:
 - **YARA Rule Engine** (`POST /api/v1/scan/yara`) — real rules compiled from `rules/`
-- **PE / ELF / Script Heuristics** (`POST /api/v1/scan/signatures`) — powered by `pefile` and `pyelftools`
-- **Unified Analysis + Risk Score** (`POST /api/v1/scan/analyze`)
+- **PE / ELF / Script Heuristics** (`POST /api/v1/scan/signatures`) — `pefile` + `pyelftools` (mitigations, imports, exports, `imphash`, RWX, overlays)
+- **Unified Malware Analysis + Risk Score** (`POST /api/v1/scan/analyze`)
+- **Disassembly & CFG** (`POST /api/v1/disasm`, `POST /api/v1/disasm/hex`) — `capstone` (`x86-64`, `x86-32`, `arm64`) with symbols, RIP-relative string annotations, reachability & indirect branches
+- **Safe Targeted Emulation** (`POST /api/v1/emulate`, `POST /api/v1/emulate/hex`) — isolated `unicorn` virtual CPU (`x86-64`, `x86-32`) with read-only data mapping, decoded CPU flags, memory access log, and syscall trapping
 - **Health Check** (`GET /api/v1/health`)
 - **Hot-reload YARA rules** (`POST /api/v1/rules/reload`)
 
-## Setup & Run (Python 3.11+ recommended)
+## Setup & Run (Python 3.11–3.13 recommended)
 
 ### macOS / Linux
 ```bash
@@ -27,11 +29,6 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-### Connect the Frontend
-In the repository root, copy `.env.example` to `.env` and set:
-```env
-VITE_API_BASE_URL=http://localhost:8000
-```
-Then run `npm install && npm run dev` in a second terminal.
+> **Note:** `backend/rules/eicar_test.yar` contains the harmless standard EICAR antivirus test string. Strict Windows Defender settings may occasionally warn on that single file.
 
 Interactive API docs: `http://localhost:8000/docs`

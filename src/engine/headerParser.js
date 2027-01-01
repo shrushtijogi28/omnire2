@@ -171,6 +171,30 @@ export function parseELF(bytes) {
     }
   }
 
+  // Inspect ELF program headers client-side for NX / RELRO / Interpreter
+  let nxStatus = 'Unknown';
+  let relro = false;
+  let interp = null;
+  if (phOff > 0 && phEntSize > 0 && phNum > 0 && phNum <= 128) {
+    for (let i = 0; i < phNum; i++) {
+      const pPos = phOff + i * phEntSize;
+      if (pPos + phEntSize > bytes.length) break;
+      const pType = view.getUint32(pPos, littleEndian);
+      if (pType === 0x6474e551) { // PT_GNU_STACK
+        const pFlags = is64 ? view.getUint32(pPos + 4, littleEndian) : view.getUint32(pPos + 24, littleEndian);
+        nxStatus = (pFlags & 0x1) ? 'Disabled (Exec Stack)' : 'Enabled';
+      } else if (pType === 0x6474e552) { // PT_GNU_RELRO
+        relro = true;
+      } else if (pType === 3) { // PT_INTERP
+        const iOff = is64 ? Number(view.getBigUint64(pPos + 8, littleEndian)) : view.getUint32(pPos + 4, littleEndian);
+        const iSize = is64 ? Number(view.getBigUint64(pPos + 32, littleEndian)) : view.getUint32(pPos + 16, littleEndian);
+        if (iOff > 0 && iSize > 0 && iOff < bytes.length) {
+          interp = readAscii(bytes, iOff, Math.min(iSize, 96));
+        }
+      }
+    }
+  }
+
   return {
     kind: 'ELF',
     fields: [
@@ -181,6 +205,8 @@ export function parseELF(bytes) {
       { label: 'Architecture', value: ELF_MACHINES[eMachine] || `Machine ID ${eMachine}` },
       { label: 'Version', value: String(eVersion) },
       { label: 'Entry Point', value: entryPoint },
+      { label: 'Dynamic Linker', value: interp || 'None / Static' },
+      { label: 'Stack NX / RELRO', value: `NX: ${nxStatus} · RELRO: ${relro ? 'Present' : 'Not declared'}` },
       { label: 'Program Headers', value: `${phNum} (offset ${hex(phOff, 6)}, entry ${phEntSize} B)` },
       { label: 'Section Headers', value: `${shNum} (offset ${hex(shOff, 6)}, entry ${shEntSize} B)` },
     ],
@@ -241,6 +267,7 @@ export function parsePE(bytes) {
   const optPos = coffPos + 20;
   let peFormat = 'Unknown';
   let entryPoint = '—';
+  let entryPointVA = '—';
   let imageBase = '—';
   let subsystem = '—';
   const dllProtections = [];
@@ -250,26 +277,34 @@ export function parsePE(bytes) {
     if (magic === 0x10b) {
       peFormat = 'PE32 (32-bit)';
       if (sizeOfOptional >= 72) {
-        entryPoint = hex(view.getUint32(optPos + 16, true), 8);
-        imageBase = hex(view.getUint32(optPos + 28, true), 8);
+        const epRva = view.getUint32(optPos + 16, true);
+        const ib = view.getUint32(optPos + 28, true);
+        entryPoint = hex(epRva, 8);
+        imageBase = hex(ib, 8);
+        entryPointVA = epRva > 0 ? hex((ib + epRva) >>> 0, 8) : '—';
         const sub = view.getUint16(optPos + 68, true);
         subsystem = PE_SUBSYSTEMS[sub] || `Subsystem ${sub}`;
         const dllChar = view.getUint16(optPos + 70, true);
         if (dllChar & 0x0040) dllProtections.push('ASLR');
         if (dllChar & 0x0100) dllProtections.push('DEP/NX');
+        if (dllChar & 0x0400) dllProtections.push('NoSEH');
         if (dllChar & 0x4000) dllProtections.push('CFG');
         if (dllChar & 0x0020) dllProtections.push('HighEntropyVA');
       }
     } else if (magic === 0x20b) {
       peFormat = 'PE32+ (64-bit)';
       if (sizeOfOptional >= 72) {
-        entryPoint = hex(view.getUint32(optPos + 16, true), 8);
-        imageBase = hex(view.getBigUint64(optPos + 24, true), 16);
+        const epRva = view.getUint32(optPos + 16, true);
+        const ib = view.getBigUint64(optPos + 24, true);
+        entryPoint = hex(epRva, 8);
+        imageBase = hex(ib, 16);
+        entryPointVA = epRva > 0 ? hex(ib + BigInt(epRva), 16) : '—';
         const sub = view.getUint16(optPos + 68, true);
         subsystem = PE_SUBSYSTEMS[sub] || `Subsystem ${sub}`;
         const dllChar = view.getUint16(optPos + 70, true);
         if (dllChar & 0x0040) dllProtections.push('ASLR');
         if (dllChar & 0x0100) dllProtections.push('DEP/NX');
+        if (dllChar & 0x0400) dllProtections.push('NoSEH');
         if (dllChar & 0x4000) dllProtections.push('CFG');
         if (dllChar & 0x0020) dllProtections.push('HighEntropyVA');
       }
@@ -327,6 +362,7 @@ export function parsePE(bytes) {
       { label: 'Architecture', value: PE_MACHINES[machine] || `Machine ${hex(machine, 4)}` },
       { label: 'Subsystem', value: subsystem },
       { label: 'Entry Point (RVA)', value: entryPoint },
+      { label: 'Entry Point (VA)', value: entryPointVA },
       { label: 'Image Base', value: imageBase },
       { label: 'COFF Timestamp', value: compileDate },
       { label: 'Section Count', value: String(numSections) },

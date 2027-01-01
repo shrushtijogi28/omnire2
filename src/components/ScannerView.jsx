@@ -55,6 +55,7 @@ export default function ScannerView({
   onFileSelected,
   onClearReport,
   onNavigate,
+  onOpenInDisasm,
 }) {
   const [dragging, setDragging] = useState(false);
   const [activeTab, setActiveTab] = useState('malware');
@@ -293,10 +294,24 @@ export default function ScannerView({
               </div>
 
               <div className="file-actions">
+                {(report.headerInfo?.kind === 'ELF' || report.headerInfo?.kind === 'PE') && (
+                  <button
+                    type="button"
+                    id="scanner-open-disasm-btn"
+                    className="btn btn-primary btn-sm"
+                    onClick={onOpenInDisasm}
+                  >
+                    <Cpu size={14} /> Analyze Code →
+                  </button>
+                )}
                 <button
                   type="button"
                   id="scanner-rescan-btn"
-                  className="btn btn-primary btn-sm"
+                  className={
+                    report.headerInfo?.kind === 'ELF' || report.headerInfo?.kind === 'PE'
+                      ? 'btn btn-secondary btn-sm'
+                      : 'btn btn-primary btn-sm'
+                  }
                   onClick={() => inputRef.current?.click()}
                 >
                   <RotateCcw size={14} /> Scan another file

@@ -138,3 +138,151 @@ export async function runBackendMalwareAnalysis(file, timeoutMs = 45000) {
     clearTimeout(timer);
   }
 }
+
+export async function runBackendDisasm(file, opts = {}, timeoutMs = 45000) {
+  if (!isBackendConfigured()) {
+    throw new Error('Backend API URL is not configured.');
+  }
+
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+  formData.append('mode', opts.mode || 'auto');
+  formData.append('arch', opts.arch || 'x86-64');
+  formData.append('base_addr', opts.baseAddr || '0x401000');
+  if (opts.offset) formData.append('offset', opts.offset);
+  if (opts.startAddr) formData.append('start_addr', opts.startAddr);
+  formData.append('max_instructions', String(opts.maxInstructions || 400));
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/disasm`, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let detail = `Backend returned HTTP ${res.status}`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = body.detail;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new Error(detail);
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function runBackendDisasmHex(hex, opts = {}, timeoutMs = 20000) {
+  if (!isBackendConfigured()) {
+    throw new Error('Backend API URL is not configured.');
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/disasm/hex`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        hex,
+        arch: opts.arch || 'x86-64',
+        base_addr: opts.baseAddr || '0x401000',
+        max_instructions: opts.maxInstructions || 400,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let detail = `Backend returned HTTP ${res.status}`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = body.detail;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new Error(detail);
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function runBackendEmulate(file, opts = {}, timeoutMs = 20000) {
+  if (!isBackendConfigured()) {
+    throw new Error('Backend API URL is not configured.');
+  }
+
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+  formData.append('mode', opts.mode || 'auto');
+  formData.append('arch', opts.arch || 'x86-64');
+  formData.append('base_addr', opts.baseAddr || '0x401000');
+  if (opts.startAddr) formData.append('start_addr', opts.startAddr);
+  formData.append('max_steps', String(opts.maxSteps || 100));
+  formData.append('registers', JSON.stringify(opts.registers || {}));
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/emulate`, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let detail = `Backend returned HTTP ${res.status}`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = body.detail;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new Error(detail);
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function runBackendEmulateHex(hex, opts = {}, timeoutMs = 20000) {
+  if (!isBackendConfigured()) {
+    throw new Error('Backend API URL is not configured.');
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/emulate/hex`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        hex,
+        arch: opts.arch || 'x86-64',
+        base_addr: opts.baseAddr || '0x401000',
+        start_addr: opts.startAddr || null,
+        max_steps: opts.maxSteps || 100,
+        registers: opts.registers || {},
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let detail = `Backend returned HTTP ${res.status}`;
+      try {
+        const body = await res.json();
+        if (body?.detail) detail = body.detail;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new Error(detail);
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
