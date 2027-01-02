@@ -1,0 +1,10 @@
+# One-click Render Blueprint for deploying the full interconnected OmniRE workbench
+# (React frontend + FastAPI backend + YARA + heuristics + Capstone + Unicorn) on ONE URL.
+services:
+  - type: web
+    name: omnire-workbench
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true

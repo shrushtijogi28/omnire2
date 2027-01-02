@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.disasm_engine import (
@@ -286,3 +288,21 @@ async def emulate_hex(payload: HexEmulateRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+# Single-URL deployment: when the built React frontend (dist/) exists alongside backend/,
+# FastAPI serves both the web UI and all /api/v1/* endpoints from the exact same origin.
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "dist"
+if FRONTEND_DIST.is_dir():
+    _dist_root = FRONTEND_DIST.resolve()
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str) -> FileResponse:
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="API endpoint not found.")
+        if full_path:
+            target = (_dist_root / full_path).resolve()
+            if target.is_file() and _dist_root in target.parents:
+                return FileResponse(target)
+        return FileResponse(_dist_root / "index.html")
+

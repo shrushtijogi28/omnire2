@@ -1,9 +1,11 @@
 // Backend integration contract & live client for OmniRE.
-// Set VITE_API_BASE_URL in .env to connect the FastAPI analysis backend.
+// Set VITE_API_BASE_URL in .env for a separate backend origin (e.g. http://localhost:8000),
+// or VITE_SAME_ORIGIN_API=true when FastAPI serves the built frontend from the same URL.
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+export const SAME_ORIGIN_API = String(import.meta.env.VITE_SAME_ORIGIN_API || '').toLowerCase() === 'true';
 
-export const isBackendConfigured = () => API_BASE_URL.length > 0;
+export const isBackendConfigured = () => API_BASE_URL.length > 0 || SAME_ORIGIN_API;
 
 export const BACKEND_ENGINES = [
   {
@@ -75,7 +77,7 @@ export function getEngineStatus(health = null) {
   }
   return {
     connected: false,
-    label: `Configured (${API_BASE_URL}) · Offline`,
+    label: `Configured (${API_BASE_URL || 'same-origin'}) · Offline`,
     state: 'configured_offline',
   };
 }

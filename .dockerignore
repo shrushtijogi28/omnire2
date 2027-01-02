@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+dist
+backend/.venv
+**/__pycache__
+**/*.pyc
+.env
+.env.*
+!.env.example
+demo-samples
+*.log
+.DS_Store
