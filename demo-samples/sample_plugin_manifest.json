@@ -1,0 +1,7 @@
+{
+  "name": "omnire-arm64-helper",
+  "version": "1.0.0",
+  "architecture": "arm64",
+  "author": "Team OmniRE",
+  "description": "Sample plugin manifest for validating OmniRE Plugin Registry JSON schema during the live demo."
+}
